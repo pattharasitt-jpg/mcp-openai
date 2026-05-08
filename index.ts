@@ -105,10 +105,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request): Promise<{
                     throw new Error(`Unsupported model: ${model}. Must be one of: ${SUPPORTED_MODELS.join(", ")}`);
                 }
 
-                // Convert messages to OpenAI's expected format
+                // Convert messages to OpenAI's expected format.
+                // Apply Unicode NFC normalization so scripts that use combining marks
+                // (e.g. Thai vowels/tone marks) are sent in canonical form.
                 const messages: ChatCompletionMessageParam[] = rawMessages.map(msg => ({
                     role: msg.role as "system" | "user" | "assistant",
-                    content: msg.content
+                    content: msg.content.normalize("NFC")
                 }));
 
                 // Call OpenAI API with fixed temperature
@@ -117,11 +119,13 @@ server.setRequestHandler(CallToolRequestSchema, async (request): Promise<{
                     model: model!
                 });
 
-                // Return the response
+                // Return the response, normalized to NFC so Thai (and other complex
+                // scripts) render consistently regardless of how the model emitted them.
+                const responseText = completion.choices[0]?.message?.content;
                 return {
                     content: [{
                         type: "text",
-                        text: completion.choices[0]?.message?.content || "No response received"
+                        text: responseText ? responseText.normalize("NFC") : "No response received"
                     }]
                 };
             } catch (error) {
